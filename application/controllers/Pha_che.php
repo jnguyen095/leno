@@ -17,23 +17,25 @@ class Pha_che extends MY_Controller
         $this->load->model(array('Recipe_model', 'Recipe_ingredient_model'));
     }
 
-    /** Danh sách công thức đang hoạt động, dạng thẻ (card) — dễ chạm trên điện thoại. */
+    /**
+     * Danh sách công thức đang hoạt động, dạng thẻ (card) — dễ chạm trên điện thoại.
+     * Tìm kiếm + lọc (Đồ uống / Sơ chế) chạy ngay trên trình duyệt; ?q= vẫn dùng được (link cũ, không có JS).
+     */
     public function index()
     {
         $keyword = trim((string) $this->input->get('q'));
+        $recipes = $this->_active_recipes();
+        $stats = $this->_stats();
 
-        $recipes = array_values(array_filter($this->Recipe_model->get_all(), function($r)
+        foreach ($recipes as &$r)
         {
-            return $r['status'] === 'ACTIVE';
-        }));
-
-        if ($keyword !== '')
-        {
-            $recipes = array_values(array_filter($recipes, function($r) use ($keyword)
-            {
-                return mb_stripos($r['name'], $keyword) !== FALSE;
-            }));
+            $s = isset($stats[$r['id']]) ? $stats[$r['id']] : array('ingredients' => 0, 'used_in' => 0);
+            $r['ingredient_count'] = $s['ingredients'];
+            // Sơ chế: công thức đang được dùng làm thành phần của công thức khác (cốt cà phê, trân châu...).
+            $r['is_prep'] = $s['used_in'] > 0;
+            $r['step_count'] = count($this->_steps($r['instructions']));
         }
+        unset($r);
 
         $data = array(
             'page_title'   => 'Pha chế',
@@ -59,20 +61,63 @@ class Pha_che extends MY_Controller
             show_404();
         }
 
-        $ingredients = $this->Recipe_ingredient_model->get_by_recipe($id);
-        $steps = $recipe['instructions']
-            ? array_values(array_filter(array_map('trim', explode("\n", $recipe['instructions']))))
-            : array();
+        // Công thức trước / sau theo thứ tự danh sách — chuyển nhanh khi pha nhiều món liền.
+        $all = $this->_active_recipes();
+        $ids = array_column($all, 'id');
+        $pos = array_search($recipe['id'], $ids);
+        $prev = $pos !== FALSE && $pos > 0 ? $all[$pos - 1] : NULL;
+        $next = $pos !== FALSE && $pos < count($all) - 1 ? $all[$pos + 1] : NULL;
+
+        // Chỉ lấy tên / đơn vị / định lượng — không đưa giá vốn ra view.
+        $ingredients = array_map(function($i)
+        {
+            return array_intersect_key($i, array_flip(array('item_name', 'unit_label', 'quantity', 'source_recipe_id')));
+        }, $this->Recipe_ingredient_model->get_by_recipe($id));
 
         $data = array(
             'page_title'   => 'Pha chế — '.$recipe['name'],
             'current_user' => $this->current_user,
             'recipe'       => $recipe,
             'ingredients'  => $ingredients,
-            'steps'        => $steps,
+            'steps'        => $this->_steps($recipe['instructions']),
+            'prev'         => $prev,
+            'next'         => $next,
+            'position'     => $pos !== FALSE ? $pos + 1 : NULL,
+            'total'        => count($all),
         );
         $this->load->view('layout/header', $data);
         $this->load->view('pha_che/view', $data);
         $this->load->view('layout/footer');
+    }
+
+    private function _active_recipes()
+    {
+        return array_values(array_filter($this->Recipe_model->get_all(), function($r)
+        {
+            return $r['status'] === 'ACTIVE';
+        }));
+    }
+
+    /** Mỗi dòng không trống của "Cách làm" là 1 bước. */
+    private function _steps($instructions)
+    {
+        return $instructions ? array_values(array_filter(array_map('trim', explode("\n", $instructions)))) : array();
+    }
+
+    /** [recipe_id => [ingredients => số thành phần, used_in => số công thức khác đang dùng nó]] — 2 truy vấn cho cả danh sách. */
+    private function _stats()
+    {
+        $out = array();
+        foreach ($this->db->select('recipe_id, COUNT(*) n')->group_by('recipe_id')->get('recipe_ingredients')->result_array() as $r)
+        {
+            $out[$r['recipe_id']]['ingredients'] = (int) $r['n'];
+        }
+        foreach ($this->db->select('source_recipe_id, COUNT(DISTINCT recipe_id) n')->where('source_recipe_id IS NOT NULL', NULL, FALSE)
+                     ->group_by('source_recipe_id')->get('recipe_ingredients')->result_array() as $r)
+        {
+            $out[$r['source_recipe_id']]['used_in'] = (int) $r['n'];
+        }
+        foreach ($out as &$s) $s += array('ingredients' => 0, 'used_in' => 0);
+        return $out;
     }
 }

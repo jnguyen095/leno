@@ -15,6 +15,8 @@ class Report_model extends CI_Model
         'reports.revenue'    => array('revenue', 'bi-bar-chart', 'Báo cáo doanh thu', 'Doanh thu nhập tay theo tháng cho từng mảng, so với tháng trước.'),
         'reports.products'   => array('products', 'bi-box-seam', 'Báo cáo hàng hóa', 'Số lượng bán, doanh thu và lãi theo từng món.'),
         'reports.categories' => array('categories', 'bi-collection', 'Báo cáo danh mục', 'Số lượng bán, doanh thu và lãi theo từng danh mục món.'),
+        // Chỉ ADMIN: KHÔNG tạo mục menu 'reports.salary' (có mục menu là gán quyền được cho vai trò khác).
+        'reports.salary'     => array('salary', 'bi-cash-coin', 'Báo cáo lương', 'Tổng lương và thưởng của toàn bộ nhân viên theo từng tháng trong năm.'),
     );
 
     /** Các báo cáo người dùng được xem (ADMIN: tất cả): menu_key => [method, icon, tên, mô tả]. */

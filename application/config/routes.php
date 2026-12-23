@@ -28,6 +28,8 @@ $route['me/change-password'] = 'profile/change_password';
 $route['me/payroll'] = 'payroll/index';
 $route['me/payroll/detail'] = 'payroll/detail';
 $route['me/payroll/bank-info'] = 'payroll/bank_info';
+$route['me/payroll/income'] = 'payroll/my_income';
+$route['me/payroll/income/(:num)'] = 'payroll/income/$1';
 $route['me/payroll/admin'] = 'payroll/admin';
 $route['me/payroll/settings/(:num)'] = 'payroll/settings/$1';
 $route['me/payroll/record/(:num)'] = 'payroll/record/$1';
@@ -126,6 +128,8 @@ $route['me/reports/categories-export'] = 'reports/categories_export';
 // Báo cáo doanh thu nhập tay theo tháng (controllers/Revenue_report.php).
 $route['me/reports/revenue'] = 'revenue_report/index';
 $route['me/reports/revenue/entry'] = 'revenue_report/entry';
+// Báo cáo lương năm — chỉ ADMIN (Payroll::year_report tự chặn)
+$route['me/reports/salary'] = 'payroll/year_report';
 
 $route['me/cashbook'] = 'cashbook/index';
 $route['me/cashbook/save'] = 'cashbook/save';

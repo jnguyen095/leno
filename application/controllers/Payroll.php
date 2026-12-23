@@ -204,6 +204,183 @@ class Payroll extends MY_Controller
         $this->load->view('layout/footer');
     }
 
+    /** Thu nhập theo năm của chính mình — mọi role, không nhận user_id từ bên ngoài. */
+    public function my_income()
+    {
+        $user = $this->User_model->get_by_id($this->current_user['id']);
+        $this->_render_income($user, FALSE);
+    }
+
+    /** Thu nhập theo năm của 1 nhân viên bất kỳ — ADMIN, mở từ tên nhân viên ở admin(). */
+    public function income($user_id)
+    {
+        $this->_require_admin();
+        $user = $this->User_model->get_by_id($user_id);
+        if ( ! $user)
+        {
+            show_404();
+        }
+        $this->_render_income($user, TRUE);
+    }
+
+    private function _render_income($user, $is_admin_view)
+    {
+        $this_year = (int) date('Y');
+        $year = (int) $this->input->get('year');
+        if ($year < 2000 || $year > $this_year)
+        {
+            $year = $this_year;
+        }
+
+        $income = $this->_income_year($user, $year);
+
+        // Tháng mở sẵn chi tiết — admin() truyền tháng đang xem sang.
+        $open_month = (int) $this->input->get('month');
+
+        $data = array(
+            'page_title'    => $is_admin_view ? 'Thu nhập — '.$user['fullname'] : 'Thu nhập của tôi',
+            'current_user'  => $this->current_user,
+            'target_user'   => $user,
+            'is_admin_view' => $is_admin_view,
+            'base_path'     => $is_admin_view ? 'me/payroll/income/'.$user['id'] : 'me/payroll/income',
+            'year'          => $year,
+            'this_year'     => $this_year,
+            'months'        => $income['months'],
+            'totals'        => $income['totals'],
+            'open_month'    => $open_month,
+        );
+        $this->load->view('layout/header', $data);
+        $this->load->view('payroll/income', $data);
+        $this->load->view('layout/footer');
+    }
+
+    /**
+     * Thu nhập 12 tháng của 1 nhân viên. Thu nhập tháng = lương + thưởng —
+     * KHÔNG trừ tiền đã ứng (ứng là nhận trước, vẫn là thu nhập), nên khác
+     * net_salary ("Còn lại") ở các màn khác. Đã nhận + chưa nhận = tổng.
+     * Tháng ngoài thời gian làm việc hoặc chưa tới thì salary = NULL, để
+     * lương cố định không bị cộng khống.
+     */
+    private function _income_year($user, $year)
+    {
+        $months = array();
+        $totals = array('income' => 0, 'gross' => 0, 'bonus' => 0, 'received' => 0, 'outstanding' => 0, 'average' => 0);
+        $counted = 0;
+
+        for ($m = 1; $m <= 12; $m++)
+        {
+            $period = sprintf('%04d-%02d', $year, $m);
+            $existing = $this->Payroll_record_model->get_by_user_period($user['id'], $period);
+            $is_paid = $existing && $existing['paid_status'] === 'PAID';
+
+            $months[$m] = array('period' => $period, 'salary' => NULL);
+            if (($period > date('Y-m') && ! $is_paid)
+                || ! $this->User_model->is_on_payroll($user, $period, (bool) $existing))
+            {
+                continue;
+            }
+
+            $settings = $this->_effective_settings($user['id'], $period);
+            $record = $existing ?: $this->Payroll_record_model->get_by_user_period_or_default($user['id'], $period);
+            $salary = $this->_compute($settings, $record, $user['id'], $period);
+            $income = $salary['gross_salary'] + $salary['bonus_total'];
+            $received = $is_paid ? $income : $salary['advance_amount'];
+
+            $months[$m] = array(
+                'period'      => $period,
+                'salary'      => $salary,
+                'income'      => $income,
+                'received'    => $received,
+                'paid_at'     => $record['paid_at'],
+                'in_progress' => ! $is_paid && $period === date('Y-m'),
+                'bonuses'     => $this->Payroll_bonus_model->get_by_user_period($user['id'], $period),
+            );
+
+            $totals['income'] += $income;
+            $totals['gross'] += $salary['gross_salary'];
+            $totals['bonus'] += $salary['bonus_total'];
+            $totals['received'] += $received;
+            $totals['outstanding'] += $income - $received;
+            if ($income > 0)
+            {
+                $counted++;
+            }
+        }
+
+        $totals['average'] = $counted > 0 ? $totals['income'] / $counted : 0;
+        $totals['month_count'] = $counted;
+
+        return array('months' => $months, 'totals' => $totals);
+    }
+
+    /**
+     * Báo cáo lương năm (me/reports/salary) — tổng thu nhập (lương + thưởng) toàn bộ nhân viên theo từng tháng.
+     * CHỈ ADMIN: cố ý không có mục menu trong menu_items nên không gán quyền cho vai trò khác được.
+     * Cộng từ _income_year() của từng người nên luôn khớp trang Thu nhập của họ.
+     */
+    public function year_report()
+    {
+        $this->_require_admin();
+
+        $this_year = (int) date('Y');
+        $year = (int) $this->input->get('year');
+        if ($year < 2000 || $year > $this_year)
+        {
+            $year = $this_year;
+        }
+
+        $months = array();
+        for ($m = 1; $m <= 12; $m++)
+        {
+            $months[$m] = array('period' => sprintf('%04d-%02d', $year, $m), 'staff' => 0, 'gross' => 0, 'bonus' => 0, 'income' => 0, 'received' => 0);
+        }
+        $totals = array('income' => 0, 'gross' => 0, 'bonus' => 0, 'received' => 0, 'outstanding' => 0);
+        $employees = array();
+
+        foreach ($this->User_model->get_all() as $user)
+        {
+            $income = $this->_income_year($user, $year);
+            if ($income['totals']['income'] <= 0 && $income['totals']['received'] <= 0)
+            {
+                continue;
+            }
+            foreach ($income['months'] as $m => $row)
+            {
+                if ( ! $row['salary'])
+                {
+                    continue;
+                }
+                $months[$m]['staff'] += $row['income'] > 0 ? 1 : 0;
+                $months[$m]['gross'] += $row['salary']['gross_salary'];
+                $months[$m]['bonus'] += $row['salary']['bonus_total'];
+                $months[$m]['income'] += $row['income'];
+                $months[$m]['received'] += $row['received'];
+            }
+            foreach ($totals as $key => $value)
+            {
+                $totals[$key] = $value + $income['totals'][$key];
+            }
+            $employees[] = array('user' => $user, 'totals' => $income['totals']);
+        }
+        usort($employees, function ($a, $b) { return $b['totals']['income'] <=> $a['totals']['income']; });
+
+        $month_count = count(array_filter($months, function ($row) { return $row['income'] > 0; }));
+        $data = array(
+            'page_title'   => 'Báo cáo lương',
+            'current_user' => $this->current_user,
+            'year'         => $year,
+            'this_year'    => $this_year,
+            'months'       => $months,
+            'totals'       => $totals,
+            'month_count'  => $month_count,
+            'average'      => $month_count ? $totals['income'] / $month_count : 0,
+            'employees'    => $employees,
+        );
+        $this->load->view('layout/header', $data);
+        $this->load->view('reports/salary', $data);
+        $this->load->view('layout/footer');
+    }
+
     /**
      * Bảng tổng hợp lương tất cả nhân viên trong 1 tháng — ADMIN. Nhân viên
      * đã nghỉ việc vẫn hiện ra cho tháng họ còn làm (xem

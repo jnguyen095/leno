@@ -12,7 +12,7 @@
 ?>
 <div class="container-fluid py-3 py-md-4">
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h4 class="fw-bold mb-0"><i class="bi bi-cash-coin"></i> Quản lý lương</h4>
+    <h4 class="fw-bold mb-0"><i class="bi bi-cash-coin"></i> Quản lý lương <a href="<?php echo site_url('me/reports/salary').'?year='.substr($period, 0, 4); ?>" class="btn btn-sm btn-outline-primary ms-2"><i class="bi bi-bar-chart"></i> Báo cáo năm</a></h4>
     <div class="d-flex align-items-center gap-2">
       <a href="<?php echo site_url('me/payroll/admin').'?period='.$prev_period.$filter_qs_str; ?>" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
       <?php echo form_open('me/payroll/admin', array('method' => 'get', 'class' => 'd-flex gap-2')); ?>
@@ -91,7 +91,7 @@
         <tr>
           <td><?php echo $stt++; ?></td>
           <td>
-            <?php echo htmlspecialchars($u['fullname']); ?>
+            <a href="<?php echo site_url('me/payroll/income/'.$u['id']).'?year='.substr($period, 0, 4).'&month='.(int) substr($period, 5, 2); ?>" class="fw-semibold text-decoration-none" title="Xem thu nhập cả năm"><?php echo htmlspecialchars($u['fullname']); ?></a>
             <?php if ($u['status'] === 'INACTIVE'): ?><span class="badge bg-secondary">Đã nghỉ việc</span><?php endif; ?>
           </td>
           <td><?php echo role_label($u['role']); ?></td>

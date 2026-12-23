@@ -82,6 +82,30 @@ class User_model extends CI_Model
         return $this->db->order_by('fullname', 'ASC')->get($this->table)->result_array();
     }
 
+    /**
+     * Cùng quy tắc với get_for_payroll() nhưng xét 1 nhân viên đã tải sẵn:
+     * người này có nằm trong bảng lương của tháng $period không. Sửa điều
+     * kiện ở 1 trong 2 hàm thì phải sửa cả hàm kia.
+     */
+    public function is_on_payroll($user, $period, $has_record = FALSE)
+    {
+        $period_start = $period.'-01';
+        $period_end = date('Y-m-t', strtotime($period_start));
+
+        $started = $user['start_date'] ?: ($user['created_at'] ? substr($user['created_at'], 0, 10) : NULL);
+        if ($started && $started > $period_end && ! $has_record)
+        {
+            return FALSE;
+        }
+
+        if ($user['status'] === 'ACTIVE')
+        {
+            return TRUE;
+        }
+        $ended = $user['end_date'] ?: ($user['updated_at'] ? substr($user['updated_at'], 0, 10) : NULL);
+        return $ended !== NULL && $ended >= $period_start;
+    }
+
     public function get_by_id($id)
     {
         return $this->db->where('id', $id)->get($this->table)->row_array();

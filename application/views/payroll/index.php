@@ -3,7 +3,10 @@
   $next_period = date('Y-m', strtotime($period.'-01 +1 month'));
 ?>
 <div class="container py-3 py-md-4" style="max-width:640px;">
-  <h4 class="fw-bold mb-3"><i class="bi bi-cash-coin"></i> Lương của tôi</h4>
+  <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+    <h4 class="fw-bold mb-0"><i class="bi bi-cash-coin"></i> Lương của tôi</h4>
+    <a href="<?php echo site_url('me/payroll/income').'?year='.substr($period, 0, 4).'&month='.(int) substr($period, 5, 2); ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-graph-up-arrow"></i> Thu nhập năm</a>
+  </div>
 
   <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
     <a href="<?php echo site_url('me/payroll').'?period='.$prev_period; ?>" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
